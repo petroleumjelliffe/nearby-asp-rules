@@ -21,7 +21,17 @@ import sys
 from datetime import datetime, time as dtime
 from pathlib import Path
 
+import pygeohash
 import requests
+
+GEOHASH_PRECISION = 6
+
+
+def compute_geohash6(lat, lon):
+    """Geohash at precision 6 (~1.22km x 0.61km cell). Must match ngeohash
+    (precision 6) used by the query val — see the parity test."""
+    return pygeohash.encode(lat, lon, precision=GEOHASH_PRECISION)
+
 
 CACHE_PATH = Path(__file__).parent / "signs_11220.json"
 
