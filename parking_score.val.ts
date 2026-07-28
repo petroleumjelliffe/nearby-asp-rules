@@ -1,22 +1,10 @@
-// Val Town HTTP val. Paste this in as a new HTTP val, hit the URL it gives
-// you like: https://your-username-parkingscore.web.val.run?lat=40.6435&lon=-74.0089&radius=200
-//
-// First request after a cold start fetches + caches Brooklyn sanitation
-// signs for 11220 (a few seconds). Subsequent warm requests are fast.
+// Val Town HTTP val. Public read endpoint. Reads precomputed, geohash-indexed
+// signs from Val Town SQLite (populated by `nyc_parking_signs.py ingest` via the
+// Val Town SQLite REST API) and scores a point:
+//   https://nearby-asp-rules.val.run?lat=40.6435&lon=-74.0089&radius=200
 
-import proj4 from "https://esm.sh/proj4@2.11.0";
-
-// EPSG:2263 (NY Long Island State Plane, US survey ft) -> WGS84 lat/lon
-proj4.defs(
-  "EPSG:2263",
-  "+proj=lcc +lat_1=41.03333333333333 +lat_2=40.66666666666666 " +
-  "+lat_0=40.16666666666666 +lon_0=-74 +x_0=300000.0000000001 " +
-  "+y_0=0 +ellps=GRS80 +datum=NAD83 +to_meter=0.3048006096012192 +no_defs",
-);
-
-const BBOX_LAT: [number, number] = [40.625, 40.665];
-const BBOX_LON: [number, number] = [-74.025, -73.985];
-const SOCRATA_URL = "https://data.cityofnewyork.us/resource/nfid-uabd.json";
+import ngeohash from "https://esm.sh/ngeohash@0.6.3";
+import { sqlite } from "https://esm.town/v/std/sqlite/global.ts";
 
 const DAY_NAMES: Record<string, string> = {
   MON: "MONDAY", MONDAY: "MONDAY",
@@ -33,48 +21,12 @@ const DAY_PATTERN = new RegExp(
 );
 const TIME_PATTERN = /(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?)\s*-\s*(\d{1,2}(?::\d{2})?\s*(?:AM|PM))/i;
 
-interface Sign {
+interface Candidate {
   lat: number;
   lon: number;
-  on_street?: string;
-  side_of_street?: string;
+  on_street: string | null;
+  side_of_street: string | null;
   description: string;
-}
-
-let cache: Sign[] | null = null;
-
-async function fetchAndCacheSigns(): Promise<Sign[]> {
-  const signs: Sign[] = [];
-  let offset = 0;
-  const limit = 5000;
-  const where =
-    "borough='Brooklyn' AND record_type='Current' AND upper(sign_description) like '%SANITATION%'";
-  while (true) {
-    const url = `${SOCRATA_URL}?$where=${encodeURIComponent(where)}&$limit=${limit}&$offset=${offset}`;
-    const resp = await fetch(url);
-    const batch = await resp.json();
-    if (!resp.ok || !Array.isArray(batch)) {
-      throw new Error(`Socrata API error: ${resp.status} ${JSON.stringify(batch)}`);
-    }
-    if (batch.length === 0) break;
-    for (const row of batch) {
-      const x = parseFloat(row.sign_x_coord);
-      const y = parseFloat(row.sign_y_coord);
-      if (!x || !y) continue;
-      const [lon, lat] = proj4("EPSG:2263", "WGS84", [x, y]);
-      if (lat < BBOX_LAT[0] || lat > BBOX_LAT[1]) continue;
-      if (lon < BBOX_LON[0] || lon > BBOX_LON[1]) continue;
-      signs.push({
-        lat, lon,
-        on_street: row.on_street,
-        side_of_street: row.side_of_street,
-        description: row.sign_description,
-      });
-    }
-    offset += limit;
-    if (batch.length < limit) break;
-  }
-  return signs;
 }
 
 function haversineFt(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -85,6 +37,54 @@ function haversineFt(lat1: number, lon1: number, lat2: number, lon2: number) {
   const a = Math.sin(dphi / 2) ** 2 +
     Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dlambda / 2) ** 2;
   return 2 * R_ft * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// Geohash-6 cell for the query point plus its 8 neighbors. Guarantees coverage
+// out to ~2000 ft (the smaller cell dimension), which comfortably spans the
+// intended 1-2 avenue / 3-6 block query radius.
+export function signCellKeys(lat: number, lon: number): string[] {
+  const center = ngeohash.encode(lat, lon, 6);
+  return [...new Set([center, ...ngeohash.neighbors(center)])];
+}
+
+export function scoreCandidates(
+  candidates: Candidate[],
+  lat: number,
+  lon: number,
+  radiusFt: number,
+  ny: { weekday: string; minutes: number },
+) {
+  const buckets: Record<string, number> = {
+    active_now: 0, later_today: 0, passed_today: 0, not_today: 0, unparsed: 0,
+  };
+  const details: Record<string, unknown[]> = {
+    active_now: [], later_today: [], passed_today: [], not_today: [], unparsed: [],
+  };
+  let total = 0;
+  for (const sign of candidates) {
+    const d = haversineFt(lat, lon, sign.lat, sign.lon);
+    if (d > radiusFt) continue;
+    total++;
+    const schedule = parseSchedule(sign.description);
+    const status = classifySign(schedule, ny);
+    buckets[status]++;
+    details[status].push({
+      distance_ft: Math.round(d * 10) / 10,
+      on_street: sign.on_street,
+      side_of_street: sign.side_of_street,
+      schedule,
+    });
+  }
+  const pct = (n: number) => (total ? Math.round((1000 * n) / total) / 10 : 0);
+  return {
+    radius_ft: radiusFt,
+    total_signs: total,
+    pct_active_now: pct(buckets.active_now),
+    pct_later_today: pct(buckets.later_today),
+    pct_no_restriction_today: pct(buckets.not_today + buckets.passed_today),
+    counts: buckets,
+    details,
+  };
 }
 
 function parseSchedule(description: string) {
@@ -252,43 +252,28 @@ export default async function (req: Request): Promise<Response> {
     });
   }
 
-  if (!cache) cache = await fetchAndCacheSigns();
-  const buckets: Record<string, number> = {
-    active_now: 0, later_today: 0, passed_today: 0, not_today: 0, unparsed: 0,
-  };
-  const details: Record<string, unknown[]> = {
-    active_now: [], later_today: [], passed_today: [], not_today: [], unparsed: [],
-  };
-  let total = 0;
+  const cellKeys = signCellKeys(lat, lon);
+  const placeholders = cellKeys.map(() => "?").join(", ");
+  const res = await sqlite.execute({
+    sql: `SELECT lat, lon, on_street, side_of_street, sign_description
+          FROM parking_signs WHERE geohash6 IN (${placeholders})`,
+    args: cellKeys,
+  });
+  // Val Town sqlite returns rows as keyed objects (Record<string, unknown>).
+  const candidates: Candidate[] = (res.rows as Record<string, unknown>[]).map((r) => ({
+    lat: Number(r.lat),
+    lon: Number(r.lon),
+    on_street: (r.on_street as string) ?? null,
+    side_of_street: (r.side_of_street as string) ?? null,
+    description: (r.sign_description as string) ?? "",
+  }));
 
-  for (const sign of cache) {
-    const d = haversineFt(lat, lon, sign.lat, sign.lon);
-    if (d > radiusFt) continue;
-    total++;
-    const schedule = parseSchedule(sign.description);
-    const status = classifySign(schedule, ny);
-    buckets[status]++;
-    details[status].push({
-      distance_ft: Math.round(d * 10) / 10,
-      on_street: sign.on_street,
-      side_of_street: sign.side_of_street,
-      schedule,
-    });
-  }
-
-  const pct = (n: number) => (total ? Math.round((1000 * n) / total) / 10 : 0);
-
+  const scored = scoreCandidates(candidates, lat, lon, radiusFt, ny);
   return corsJson({
     checked_at_utc: now.toISOString(),
     checked_at_nyc: now.toLocaleString("en-US", { timeZone: "America/New_York" }),
     weekday: ny.weekday,
     asp_suspended_today: false,
-    radius_ft: radiusFt,
-    total_signs: total,
-    pct_active_now: pct(buckets.active_now),
-    pct_later_today: pct(buckets.later_today),
-    pct_no_restriction_today: pct(buckets.not_today + buckets.passed_today),
-    counts: buckets,
-    details,
+    ...scored,
   });
 }
