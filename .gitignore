@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+signs_11220.json
+.DS_Store

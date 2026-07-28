@@ -1,0 +1,4 @@
+requests
+pyproj
+pygeohash
+pytest
