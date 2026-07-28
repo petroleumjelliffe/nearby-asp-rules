@@ -3,7 +3,7 @@ import { signCellKeys, scoreCandidates } from "../parking_score.val.ts";
 
 Deno.test("signCellKeys returns the query cell plus its neighbors (deduped)", () => {
   const keys = signCellKeys(40.645, -74.010);
-  assert(keys.length >= 8 && keys.length <= 9);
+  assertEquals(keys.length, 9);
   assertEquals(new Set(keys).size, keys.length); // no dupes
   assert(keys.every((k) => k.length === 6));
 });

@@ -85,7 +85,13 @@ def fetch_brooklyn_sanitation_signs():
         "sign_description, sign_x_coord, sign_y_coord"
     )
     while True:
-        params = {"$select": select, "$where": where, "$limit": limit, "$offset": offset}
+        params = {
+            "$select": select,
+            "$where": where,
+            "$limit": limit,
+            "$offset": offset,
+            "$order": ":id",
+        }
         resp = requests.get(SOCRATA_URL, params=params, timeout=30)
         resp.raise_for_status()
         batch = resp.json()
@@ -123,12 +129,19 @@ def reproject_and_filter(signs):
 
 def build_ingest_rows(signs):
     """Turn reprojected+filtered Socrata signs into the row shape the ingest
-    writes. Rows missing Socrata's ':id' are skipped (can't key them)."""
+    writes. Rows missing Socrata's ':id' are skipped (can't key them). Rows
+    whose ':id' duplicates one already seen in this call are also skipped
+    (first occurrence wins) so a duplicate socrata_id can't hit the
+    UNIQUE constraint and abort the ingest batch."""
     rows = []
+    seen_ids = set()
     for s in signs:
         socrata_id = s.get(":id")
         if not socrata_id:
             continue
+        if socrata_id in seen_ids:
+            continue
+        seen_ids.add(socrata_id)
         rows.append({
             "socrata_id": socrata_id,
             "order_number": s.get("order_number"),

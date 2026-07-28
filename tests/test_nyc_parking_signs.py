@@ -54,6 +54,19 @@ def test_build_ingest_rows_skips_rows_without_socrata_id():
     assert build_ingest_rows([_raw_sign(), bad]) == build_ingest_rows([_raw_sign()])
 
 
+def test_build_ingest_rows_dedups_socrata_id():
+    first = _raw_sign()
+    dupe = _raw_sign()
+    dupe["order_number"] = "S-99999999"
+    dupe["on_street"] = "DIFFERENT STREET"
+
+    rows = build_ingest_rows([first, dupe])
+
+    assert len(rows) == 1
+    assert rows[0]["order_number"] == first["order_number"]
+    assert rows[0]["on_street"] == first["on_street"]
+
+
 from nyc_parking_signs import ingest_full_replace, VALTOWN_SQLITE_BATCH_URL
 
 
