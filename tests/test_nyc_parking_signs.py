@@ -1,4 +1,6 @@
+import json
 import pygeohash
+from pathlib import Path
 from nyc_parking_signs import compute_geohash6, build_ingest_rows
 
 
@@ -126,3 +128,19 @@ def test_ingest_full_replace_empty_still_resets(monkeypatch):
     # empty rows -> exactly one batch (hardcoded, not self-referential)
     assert summary == {"batches": 1, "rows_sent": 0}
     assert len(calls) == 1
+
+
+_FIXTURE = Path(__file__).parent / "fixtures" / "geohash_fixture.json"
+_POINTS = [
+    (40.645, -74.010), (40.6455, -74.0102), (40.630, -74.000),
+    (40.660, -74.020), (40.6501, -74.0087), (40.641, -73.995),
+]
+
+
+def test_generate_geohash_fixture():
+    _FIXTURE.parent.mkdir(parents=True, exist_ok=True)
+    data = [{"lat": la, "lon": lo, "geohash6": compute_geohash6(la, lo)}
+            for la, lo in _POINTS]
+    _FIXTURE.write_text(json.dumps(data, indent=2))
+    assert _FIXTURE.exists()
+    assert all(len(d["geohash6"]) == 6 for d in data)
