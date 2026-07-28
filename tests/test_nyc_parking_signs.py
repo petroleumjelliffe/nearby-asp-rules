@@ -55,6 +55,11 @@ def test_build_ingest_rows_skips_rows_without_socrata_id():
 from nyc_parking_signs import ingest_full_replace, VALTOWN_SQLITE_BATCH_URL
 
 
+def sql_text(s):
+    """A batch statement may be a raw SQL string or a {'sql', 'args'} dict."""
+    return s if isinstance(s, str) else s["sql"]
+
+
 class _FakeResp:
     status_code = 200
 
@@ -85,14 +90,26 @@ def test_ingest_full_replace_deletes_then_inserts_with_bearer(monkeypatch):
     # every call hits the batch endpoint with the Bearer token
     assert all(c["url"] == VALTOWN_SQLITE_BATCH_URL for c in calls)
     assert all(c["headers"]["Authorization"] == "Bearer api-tok" for c in calls)
-    # first batch's first statement creates the table; a DELETE precedes any INSERT
-    all_sql = [s["sql"] for c in calls for s in c["json"]["statements"]]
-    assert any(sql.strip().upper().startswith("CREATE TABLE") for sql in all_sql)
-    delete_idx = next(i for i, sql in enumerate(all_sql) if sql.strip().upper().startswith("DELETE"))
-    insert_idx = next(i for i, sql in enumerate(all_sql) if sql.strip().upper().startswith("INSERT"))
-    assert delete_idx < insert_idx
-    # 250 rows in chunks of 100 -> 3 INSERT-bearing batches
-    assert summary == {"batches": len(calls), "rows_sent": 250}
+
+    # the FIRST batch must be the atomic wipe + first chunk, all in one call:
+    # CREATE TABLE, then CREATE INDEX, then DELETE, then exactly 100 INSERTs.
+    first_batch = calls[0]["json"]["statements"]
+    assert len(first_batch) == 103
+    assert sql_text(first_batch[0]).strip().upper().startswith("CREATE TABLE")
+    assert sql_text(first_batch[1]).strip().upper().startswith("CREATE INDEX")
+    assert sql_text(first_batch[2]).strip() == "DELETE FROM parking_signs"
+    assert all(sql_text(s).strip().upper().startswith("INSERT") for s in first_batch[3:])
+
+    # later batches must contain ONLY inserts -- no schema/delete split off
+    # into their own separate (non-atomic) call.
+    for later_call in calls[1:]:
+        later_sql = [sql_text(s).strip().upper() for s in later_call["json"]["statements"]]
+        assert all(sql.startswith("INSERT") for sql in later_sql)
+
+    # 250 rows in chunks of 100 -> 3 batches total (hardcoded, not self-referential)
+    assert summary == {"batches": 3, "rows_sent": 250}
+    assert len(calls) == 3
+    all_sql = [sql_text(s) for c in calls for s in c["json"]["statements"]]
     insert_count = sum(1 for sql in all_sql if sql.strip().upper().startswith("INSERT"))
     assert insert_count == 250
 
@@ -103,7 +120,9 @@ def test_ingest_full_replace_empty_still_resets(monkeypatch):
                         lambda url, json=None, headers=None, timeout=None: calls.append(json) or _FakeResp())
     summary = ingest_full_replace([], "t", "2026-07-24T00:00:00Z")
     # still creates schema + deletes even with no rows
-    sql = [s["sql"].strip().upper() for c in calls for s in c["statements"]]
+    sql = [sql_text(s).strip().upper() for c in calls for s in c["statements"]]
     assert any(x.startswith("CREATE TABLE") for x in sql)
     assert any(x.startswith("DELETE") for x in sql)
-    assert summary == {"batches": len(calls), "rows_sent": 0}
+    # empty rows -> exactly one batch (hardcoded, not self-referential)
+    assert summary == {"batches": 1, "rows_sent": 0}
+    assert len(calls) == 1
