@@ -78,8 +78,12 @@ def fetch_brooklyn_sanitation_signs():
         "borough='Brooklyn' AND record_type='Current' "
         "AND upper(sign_description) like '%SANITATION%'"
     )
+    select = (
+        ":id, order_number, on_street, side_of_street, "
+        "sign_description, sign_x_coord, sign_y_coord"
+    )
     while True:
-        params = {"$where": where, "$limit": limit, "$offset": offset}
+        params = {"$select": select, "$where": where, "$limit": limit, "$offset": offset}
         resp = requests.get(SOCRATA_URL, params=params, timeout=30)
         resp.raise_for_status()
         batch = resp.json()
@@ -113,6 +117,27 @@ def reproject_and_filter(signs):
         s["lon"] = lon
         out.append(s)
     return out
+
+
+def build_ingest_rows(signs):
+    """Turn reprojected+filtered Socrata signs into the row shape the ingest
+    writes. Rows missing Socrata's ':id' are skipped (can't key them)."""
+    rows = []
+    for s in signs:
+        socrata_id = s.get(":id")
+        if not socrata_id:
+            continue
+        rows.append({
+            "socrata_id": socrata_id,
+            "order_number": s.get("order_number"),
+            "on_street": s.get("on_street"),
+            "side_of_street": s.get("side_of_street"),
+            "sign_description": s.get("sign_description"),
+            "lat": s["lat"],
+            "lon": s["lon"],
+            "geohash6": compute_geohash6(s["lat"], s["lon"]),
+        })
+    return rows
 
 
 def parse_schedule(description):
