@@ -15,7 +15,9 @@ Usage:
     python nyc_parking_signs.py near LAT LON   # nearest signs to a point
 """
 
+import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, time as dtime
@@ -138,6 +140,97 @@ def build_ingest_rows(signs):
             "geohash6": compute_geohash6(s["lat"], s["lon"]),
         })
     return rows
+
+
+VALTOWN_SQLITE_BATCH_URL = "https://api.val.town/v1/sqlite/batch"
+
+CREATE_TABLE_SQL = """CREATE TABLE IF NOT EXISTS parking_signs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  socrata_id TEXT UNIQUE NOT NULL,
+  order_number TEXT,
+  on_street TEXT,
+  side_of_street TEXT,
+  sign_description TEXT,
+  lat REAL,
+  lon REAL,
+  geohash6 TEXT,
+  ingested_at TEXT
+)"""
+CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_geohash ON parking_signs(geohash6)"
+INSERT_SQL = (
+    "INSERT INTO parking_signs "
+    "(socrata_id, order_number, on_street, side_of_street, sign_description, "
+    "lat, lon, geohash6, ingested_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
+
+def sqlite_batch(statements, token):
+    """Run a list of {'sql','args'} statements atomically via the Val Town
+    SQLite REST API."""
+    resp = requests.post(
+        VALTOWN_SQLITE_BATCH_URL,
+        json={"statements": statements},
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=60,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def _insert_statement(row, ingested_at):
+    return {
+        "sql": INSERT_SQL,
+        "args": [
+            row["socrata_id"], row["order_number"], row["on_street"],
+            row["side_of_street"], row["sign_description"],
+            row["lat"], row["lon"], row["geohash6"], ingested_at,
+        ],
+    }
+
+
+def ingest_full_replace(rows, token, ingested_at, chunk_size=100):
+    """Atomic-ish full replace: schema + DELETE go in the first batch alongside
+    the first chunk of INSERTs; remaining INSERTs follow in chunked batches."""
+    inserts = [_insert_statement(r, ingested_at) for r in rows]
+    batches = 0
+    # First batch: ensure schema, wipe, and the first chunk of inserts (all atomic).
+    first_chunk = inserts[:chunk_size]
+    setup = [
+        {"sql": CREATE_TABLE_SQL, "args": []},
+        {"sql": CREATE_INDEX_SQL, "args": []},
+        {"sql": "DELETE FROM parking_signs", "args": []},
+    ]
+    sqlite_batch(setup + first_chunk, token)
+    batches += 1
+    print(f"  batch 1: schema + delete + {len(first_chunk)} inserts")
+    # Remaining chunks.
+    for start in range(chunk_size, len(inserts), chunk_size):
+        chunk = inserts[start:start + chunk_size]
+        sqlite_batch(chunk, token)
+        batches += 1
+        print(f"  batch {batches}: {len(chunk)} inserts")
+    return {"batches": batches, "rows_sent": len(rows)}
+
+
+def ingest_command(argv):
+    from datetime import timezone
+    parser = argparse.ArgumentParser(prog="nyc_parking_signs.py ingest")
+    parser.add_argument("--token", default=os.environ.get("VALTOWN_API_TOKEN"))
+    parser.add_argument("--chunk-size", type=int, default=100)
+    args = parser.parse_args(argv)
+    if not args.token:
+        print("Missing token: pass --token or set VALTOWN_API_TOKEN")
+        sys.exit(1)
+    print("Fetching Brooklyn sanitation signs from NYC Open Data...")
+    raw = fetch_brooklyn_sanitation_signs()
+    print(f"  {len(raw)} raw sanitation signs in Brooklyn")
+    filtered = reproject_and_filter(raw)
+    print(f"  {len(filtered)} signs inside the 11220 bounding box")
+    rows = build_ingest_rows(filtered)
+    ingested_at = datetime.now(timezone.utc).isoformat()
+    print(f"  full-replacing {len(rows)} rows in Val Town SQLite")
+    summary = ingest_full_replace(rows, args.token, ingested_at, chunk_size=args.chunk_size)
+    print(f"Done: {summary}")
 
 
 def parse_schedule(description):
@@ -332,5 +425,7 @@ if __name__ == "__main__":
         result = score_location(lat, lon, radius_ft=radius)
         summary = {k: v for k, v in result.items() if k != "details"}
         print(json.dumps(summary, indent=2))
+    elif cmd == "ingest":
+        ingest_command(sys.argv[2:])
     else:
         print(__doc__)
