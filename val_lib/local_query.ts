@@ -3,7 +3,7 @@
 // are queryable by the SAME cell logic and SQL the deployed val uses, without
 // touching Val Town. Reuses the real signCellKeys + scoreCandidates from the val.
 //
-//   deno run -A val_lib/local_query.ts [dbPath] [lat] [lon] [radiusFt]
+//   deno task query [dbPath] [lat] [lon] [radiusFt]
 //
 // Defaults: signs.sqlite, a Sunset Park point, 200 ft.
 

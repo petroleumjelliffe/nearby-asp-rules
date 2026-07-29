@@ -1,0 +1,6 @@
+{
+  "tasks": {
+    "test": "deno test --allow-read --allow-net --allow-import --allow-env val_lib/",
+    "query": "deno run --allow-read --allow-net --allow-import --allow-env --allow-ffi --allow-write val_lib/local_query.ts"
+  }
+}
