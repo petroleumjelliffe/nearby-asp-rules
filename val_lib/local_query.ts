@@ -40,7 +40,8 @@ const db = new Database(dbPath, { readonly: true });
 const cellKeys = signCellKeys(lat, lon);
 const placeholders = cellKeys.map(() => "?").join(", ");
 const rows = db.prepare(
-  `SELECT lat, lon, on_street, side_of_street, sign_description
+  `SELECT lat, lon, on_street, side_of_street, sign_description,
+          days, start_min, end_min
    FROM parking_signs WHERE geohash6 IN (${placeholders})`,
 ).all(...cellKeys) as Record<string, unknown>[];
 
@@ -52,7 +53,10 @@ const candidates = rows.map((r) => ({
   lon: Number(r.lon),
   on_street: (r.on_street as string) ?? null,
   side_of_street: (r.side_of_street as string) ?? null,
-  description: (r.sign_description as string) ?? "",
+  days: r.days ? (r.days as string).split(",").filter(Boolean) : [],
+  start_min: r.start_min == null ? null : Number(r.start_min),
+  end_min: r.end_min == null ? null : Number(r.end_min),
+  raw: (r.sign_description as string) ?? "",
 }));
 
 const ny = nyNow(new Date());

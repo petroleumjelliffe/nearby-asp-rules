@@ -42,10 +42,38 @@ def test_build_ingest_rows_shape():
     assert set(r.keys()) == {
         "socrata_id", "order_number", "on_street", "side_of_street",
         "sign_description", "lat", "lon", "geohash6",
+        "days", "start_min", "end_min", "parse_status",
     }
     assert r["socrata_id"] == "row-abcd.1234_wxyz"
     assert r["order_number"] == "S-01668902"
     assert r["geohash6"] == compute_geohash6(40.6455, -74.0102)
+
+
+def test_build_ingest_rows_parses_typed_schedule():
+    # "... TUESDAY FRIDAY 8:30AM-10AM"
+    r = build_ingest_rows([_raw_sign()])[0]
+    assert r["days"] == "TUESDAY,FRIDAY"      # normalized full names, week order
+    assert r["start_min"] == 8 * 60 + 30      # 510
+    assert r["end_min"] == 10 * 60            # 600
+    assert r["parse_status"] == "ok"
+
+
+def test_build_ingest_rows_marks_no_days():
+    s = _raw_sign()
+    s["sign_description"] = "NO STANDING ANYTIME"
+    r = build_ingest_rows([s])[0]
+    assert r["days"] == ""
+    assert r["start_min"] is None and r["end_min"] is None
+    assert r["parse_status"] == "no_days"
+
+
+def test_build_ingest_rows_marks_no_time():
+    s = _raw_sign()
+    s["sign_description"] = "NO PARKING (SANITATION BROOM SYMBOL) WEDNESDAY"
+    r = build_ingest_rows([s])[0]
+    assert r["days"] == "WEDNESDAY"
+    assert r["start_min"] is None and r["end_min"] is None
+    assert r["parse_status"] == "no_time"
 
 
 def test_build_ingest_rows_skips_rows_without_socrata_id():
@@ -97,7 +125,8 @@ def test_ingest_full_replace_deletes_then_inserts_with_bearer(monkeypatch):
     rows = [
         {"socrata_id": f"row-{i}", "order_number": "S-1", "on_street": "A",
          "side_of_street": "N", "sign_description": "X", "lat": 40.6, "lon": -74.0,
-         "geohash6": "dr5rkq"}
+         "geohash6": "dr5rkq", "days": "TUESDAY", "start_min": 510, "end_min": 600,
+         "parse_status": "ok"}
         for i in range(250)
     ]
     summary = ingest_full_replace(rows, "api-tok", "2026-07-24T00:00:00Z", chunk_size=100)
@@ -153,6 +182,7 @@ def _local_row(socrata_id, lat, lon, on_street="A ST"):
         "on_street": on_street, "side_of_street": "N",
         "sign_description": "NO PARKING (SANITATION) TUESDAY 8:30AM-10AM",
         "lat": lat, "lon": lon, "geohash6": compute_geohash6(lat, lon),
+        "days": "TUESDAY", "start_min": 510, "end_min": 600, "parse_status": "ok",
     }
 
 

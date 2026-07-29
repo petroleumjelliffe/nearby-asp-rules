@@ -131,12 +131,23 @@ def reproject_and_filter(signs):
     return out
 
 
+def _minutes_since_midnight(t):
+    """datetime.time -> minutes since midnight, or None."""
+    return None if t is None else t.hour * 60 + t.minute
+
+
 def build_ingest_rows(signs):
     """Turn reprojected+filtered Socrata signs into the row shape the ingest
     writes. Rows missing Socrata's ':id' are skipped (can't key them). Rows
     whose ':id' duplicates one already seen in this call are also skipped
     (first occurrence wins) so a duplicate socrata_id can't hit the
-    UNIQUE constraint and abort the ingest batch."""
+    UNIQUE constraint and abort the ingest batch.
+
+    The schedule is parsed to typed columns HERE (once, at ingest) rather than
+    on every request in the query val: `days` as a normalized CSV of full
+    weekday names, `start_min`/`end_min` as minutes since midnight (with the
+    meridiem inference already resolved), and `parse_status` for data-quality
+    visibility ('ok' | 'no_days' | 'no_time')."""
     rows = []
     seen_ids = set()
     for s in signs:
@@ -146,6 +157,16 @@ def build_ingest_rows(signs):
         if socrata_id in seen_ids:
             continue
         seen_ids.add(socrata_id)
+        schedule = parse_schedule(s.get("sign_description"))
+        start_t, end_t = parsed_window(schedule)
+        start_min = _minutes_since_midnight(start_t)
+        end_min = _minutes_since_midnight(end_t)
+        if not schedule["days"]:
+            parse_status = "no_days"
+        elif start_min is None or end_min is None:
+            parse_status = "no_time"
+        else:
+            parse_status = "ok"
         rows.append({
             "socrata_id": socrata_id,
             "order_number": s.get("order_number"),
@@ -155,6 +176,10 @@ def build_ingest_rows(signs):
             "lat": s["lat"],
             "lon": s["lon"],
             "geohash6": compute_geohash6(s["lat"], s["lon"]),
+            "days": ",".join(schedule["days"]),
+            "start_min": start_min,
+            "end_min": end_min,
+            "parse_status": parse_status,
         })
     return rows
 
@@ -171,13 +196,18 @@ CREATE_TABLE_SQL = """CREATE TABLE IF NOT EXISTS parking_signs (
   lat REAL,
   lon REAL,
   geohash6 TEXT,
+  days TEXT,
+  start_min INTEGER,
+  end_min INTEGER,
+  parse_status TEXT,
   ingested_at TEXT
 )"""
 CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_geohash ON parking_signs(geohash6)"
 INSERT_SQL = (
     "INSERT INTO parking_signs "
     "(socrata_id, order_number, on_street, side_of_street, sign_description, "
-    "lat, lon, geohash6, ingested_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "lat, lon, geohash6, days, start_min, end_min, parse_status, ingested_at) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 
 
@@ -200,7 +230,9 @@ def _insert_statement(row, ingested_at):
         "args": [
             row["socrata_id"], row["order_number"], row["on_street"],
             row["side_of_street"], row["sign_description"],
-            row["lat"], row["lon"], row["geohash6"], ingested_at,
+            row["lat"], row["lon"], row["geohash6"],
+            row["days"], row["start_min"], row["end_min"], row["parse_status"],
+            ingested_at,
         ],
     }
 
@@ -276,6 +308,9 @@ def ingest_command(argv):
     filtered = reproject_and_filter(raw)
     print(f"  {len(filtered)} signs inside the Brooklyn bounding box")
     rows = build_ingest_rows(filtered)
+    from collections import Counter
+    status_counts = Counter(r["parse_status"] for r in rows)
+    print(f"  parse status: {dict(status_counts)}")
     ingested_at = datetime.now(timezone.utc).isoformat()
     if args.sqlite:
         print(f"  full-replacing {len(rows)} rows in local SQLite {args.sqlite}")

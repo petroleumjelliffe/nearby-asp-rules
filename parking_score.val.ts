@@ -6,27 +6,41 @@
 import ngeohash from "https://esm.sh/ngeohash@0.6.3";
 import { sqlite } from "https://esm.town/v/std/sqlite/global.ts";
 
-const DAY_NAMES: Record<string, string> = {
-  MON: "MONDAY", MONDAY: "MONDAY",
-  TUE: "TUESDAY", TUES: "TUESDAY", TUESDAY: "TUESDAY",
-  WED: "WEDNESDAY", WEDNESDAY: "WEDNESDAY",
-  THU: "THURSDAY", THUR: "THURSDAY", THURS: "THURSDAY", THURSDAY: "THURSDAY",
-  FRI: "FRIDAY", FRIDAY: "FRIDAY",
-  SAT: "SATURDAY", SATURDAY: "SATURDAY",
-  SUN: "SUNDAY", SUNDAY: "SUNDAY",
-};
-const DAY_PATTERN = new RegExp(
-  `\\b(${Object.keys(DAY_NAMES).sort((a, b) => b.length - a.length).join("|")})\\b`,
-  "g",
-);
-const TIME_PATTERN = /(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?)\s*-\s*(\d{1,2}(?::\d{2})?\s*(?:AM|PM))/i;
-
+// Schedules are parsed to typed fields once, at ingest (nyc_parking_signs.py),
+// not here — this val just reads the precomputed columns and compares. See the
+// "Data model" note in the design spec.
 interface Candidate {
   lat: number;
   lon: number;
   on_street: string | null;
   side_of_street: string | null;
-  description: string;
+  days: string[]; // normalized full weekday names, e.g. ["TUESDAY", "FRIDAY"]
+  start_min: number | null; // minutes since midnight (meridiem already resolved)
+  end_min: number | null;
+  raw: string; // original sign_description, for display
+}
+
+// Format minutes-since-midnight back to the display form the API returns
+// (e.g. 510 -> "8:30AM", 600 -> "10AM"). Round hours drop the ":00".
+function minToDisplay(m: number | null): string | null {
+  if (m === null) return null;
+  const hour24 = Math.floor(m / 60);
+  const minute = m % 60;
+  const meridiem = hour24 < 12 ? "AM" : "PM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return minute === 0
+    ? `${hour12}${meridiem}`
+    : `${hour12}:${String(minute).padStart(2, "0")}${meridiem}`;
+}
+
+// Same buckets as before, now from typed fields instead of a per-request parse.
+function classify(sign: Candidate, ny: { weekday: string; minutes: number }) {
+  if (sign.days.length === 0) return "unparsed"; // parse_status 'no_days'
+  if (!sign.days.includes(ny.weekday)) return "not_today";
+  if (sign.start_min === null || sign.end_min === null) return "unparsed"; // 'no_time'
+  if (ny.minutes >= sign.start_min && ny.minutes <= sign.end_min) return "active_now";
+  if (ny.minutes < sign.start_min) return "later_today";
+  return "passed_today";
 }
 
 function haversineFt(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -65,14 +79,18 @@ export function scoreCandidates(
     const d = haversineFt(lat, lon, sign.lat, sign.lon);
     if (d > radiusFt) continue;
     total++;
-    const schedule = parseSchedule(sign.description);
-    const status = classifySign(schedule, ny);
+    const status = classify(sign, ny);
     buckets[status]++;
     details[status].push({
       distance_ft: Math.round(d * 10) / 10,
       on_street: sign.on_street,
       side_of_street: sign.side_of_street,
-      schedule,
+      schedule: {
+        days: sign.days,
+        start: minToDisplay(sign.start_min),
+        end: minToDisplay(sign.end_min),
+        raw: sign.raw,
+      },
     });
   }
   const pct = (n: number) => (total ? Math.round((1000 * n) / total) / 10 : 0);
@@ -86,50 +104,6 @@ export function scoreCandidates(
     details,
   };
 }
-
-function parseSchedule(description: string) {
-  const upper = description.toUpperCase();
-  const daysSet = new Set<string>();
-  let m;
-  DAY_PATTERN.lastIndex = 0;
-  while ((m = DAY_PATTERN.exec(upper)) !== null) daysSet.add(DAY_NAMES[m[1]]);
-  const timeMatch = upper.match(TIME_PATTERN);
-  return {
-    days: [...daysSet],
-    start: timeMatch ? timeMatch[1] : null,
-    end: timeMatch ? timeMatch[2] : null,
-    raw: description,
-  };
-}
-
-function parseTimeStr(s: string | null, fallbackMeridiem: string | null = null) {
-  if (!s) return null;
-  const m = s.trim().match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i);
-  if (!m) return null;
-  let hour = parseInt(m[1], 10);
-  const minute = parseInt(m[2] || "0", 10);
-  const meridiem = (m[3] || fallbackMeridiem)?.toUpperCase();
-  if (!meridiem) return null;
-  if (meridiem === "AM") { if (hour === 12) hour = 0; }
-  else { if (hour !== 12) hour += 12; }
-  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
-  return hour * 60 + minute; // minutes since midnight
-}
-
-function parsedWindow(schedule: ReturnType<typeof parseSchedule>) {
-  const endT = parseTimeStr(schedule.end);
-  if (endT === null) return { startT: null, endT: null };
-  const fallback = endT < 12 * 60 ? "AM" : "PM";
-  let startT = parseTimeStr(schedule.start, fallback);
-  if (startT !== null && startT > endT) {
-    const flipped = fallback === "AM" ? "PM" : "AM";
-    const alt = parseTimeStr(schedule.start, flipped);
-    if (alt !== null && alt <= endT) startT = alt;
-  }
-  return { startT, endT };
-}
-
-const WEEKDAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
 // Val Town's Deno runtime defaults to UTC, so Date.getHours()/getDay() do NOT
 // give NYC local time. This pulls the actual America/New_York wall-clock
@@ -148,16 +122,6 @@ function nyNow(now: Date): { weekday: string; minutes: number } {
   const minute = parseInt(parts.find((p) => p.type === "minute")!.value, 10);
   if (hour === 24) hour = 0; // midnight sometimes formats as "24" in en-US
   return { weekday, minutes: hour * 60 + minute };
-}
-
-function classifySign(schedule: ReturnType<typeof parseSchedule>, ny: { weekday: string; minutes: number }) {
-  if (schedule.days.length === 0) return "unparsed";
-  if (!schedule.days.includes(ny.weekday)) return "not_today";
-  const { startT, endT } = parsedWindow(schedule);
-  if (startT === null || endT === null) return "unparsed";
-  if (ny.minutes >= startT && ny.minutes <= endT) return "active_now";
-  if (ny.minutes < startT) return "later_today";
-  return "passed_today";
 }
 
 // 2026 ASP suspension dates (legal + religious holidays where street cleaning
@@ -255,7 +219,8 @@ export default async function (req: Request): Promise<Response> {
   const cellKeys = signCellKeys(lat, lon);
   const placeholders = cellKeys.map(() => "?").join(", ");
   const res = await sqlite.execute({
-    sql: `SELECT lat, lon, on_street, side_of_street, sign_description
+    sql: `SELECT lat, lon, on_street, side_of_street, sign_description,
+                 days, start_min, end_min
           FROM parking_signs WHERE geohash6 IN (${placeholders})`,
     args: cellKeys,
   });
@@ -265,7 +230,10 @@ export default async function (req: Request): Promise<Response> {
     lon: Number(r.lon),
     on_street: (r.on_street as string) ?? null,
     side_of_street: (r.side_of_street as string) ?? null,
-    description: (r.sign_description as string) ?? "",
+    days: r.days ? (r.days as string).split(",").filter(Boolean) : [],
+    start_min: r.start_min == null ? null : Number(r.start_min),
+    end_min: r.end_min == null ? null : Number(r.end_min),
+    raw: (r.sign_description as string) ?? "",
   }));
 
   const scored = scoreCandidates(candidates, lat, lon, radiusFt, ny);

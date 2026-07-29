@@ -59,17 +59,25 @@ SQLite table `parking_signs`:
 
 | Column | Type | Notes |
 |---|---|---|
-| `id` | INTEGER PRIMARY KEY | |
-| `order_number` | TEXT | from Socrata, for dedup on re-ingest |
+| `id` | INTEGER PRIMARY KEY | autoincrement |
+| `socrata_id` | TEXT UNIQUE | Socrata `:id`, dedup key |
+| `order_number` | TEXT | from Socrata |
 | `on_street` | TEXT | |
 | `side_of_street` | TEXT | |
-| `sign_description` | TEXT | raw text, needed for day/time parsing |
+| `sign_description` | TEXT | raw text, kept for display + re-parse |
 | `lat` | REAL | reprojected |
 | `lon` | REAL | reprojected |
-| `geohash5` | TEXT | geohash at precision 5 (~4.9km x 4.9km cell), indexed |
+| `geohash6` | TEXT | geohash at precision 6 (~1.2km x 0.6km cell), indexed |
+| `days` | TEXT | schedule parsed at ingest: CSV of full weekday names, e.g. `TUESDAY,FRIDAY` |
+| `start_min` | INTEGER | window start, minutes since midnight (meridiem resolved); NULL if unparsed |
+| `end_min` | INTEGER | window end, minutes since midnight; NULL if unparsed |
+| `parse_status` | TEXT | `ok` \| `no_days` \| `no_time` (data-quality) |
 | `ingested_at` | TEXT | ISO timestamp of ingest run |
 
-Index: `CREATE INDEX idx_geohash ON parking_signs(geohash5)`
+The schedule (`days`/`start_min`/`end_min`) is parsed once at ingest, not per
+request; the query val just reads these typed columns and compares.
+
+Index: `CREATE INDEX idx_geohash ON parking_signs(geohash6)`
 
 Note: precision 5 is a starting point given the current ~750ft query radius
 and Sunset Park's size, a single geohash5 cell plus its 8 neighbors should
@@ -119,7 +127,7 @@ Same public URL and response shape as today (`checked_at_utc`,
 1. Check `ASP_SUSPENDED_2026` first, same as today, short-circuit if suspended
    (this logic is already correct, port as-is)
 2. Compute the geohash5 cell for the query lat/lon, plus its 8 neighbors
-3. `SELECT * FROM parking_signs WHERE geohash5 IN (...)` instead of scanning
+3. `SELECT * FROM parking_signs WHERE geohash6 IN (...)` instead of scanning
    an in-memory array
 4. Run haversine distance on that (much smaller) candidate set to apply the
    precise radius filter

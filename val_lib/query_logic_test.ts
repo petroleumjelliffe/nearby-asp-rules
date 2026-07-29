@@ -12,7 +12,8 @@ Deno.test("scoreCandidates buckets by distance and classification", () => {
   const ny = { weekday: "TUESDAY", minutes: 9 * 60 }; // 09:00 Tuesday
   const near = {
     lat: 40.645, lon: -74.010, on_street: "A ST", side_of_street: "N",
-    description: "NO PARKING (SANITATION BROOM SYMBOL) TUESDAY FRIDAY 8:30AM-10AM",
+    days: ["TUESDAY", "FRIDAY"], start_min: 8 * 60 + 30, end_min: 10 * 60,
+    raw: "NO PARKING (SANITATION BROOM SYMBOL) TUESDAY FRIDAY 8:30AM-10AM",
   };
   const far = { ...near, lat: 40.700, lon: -74.100 }; // well outside radius
   const body = scoreCandidates([near, far], 40.645, -74.010, 200, ny) as any;
@@ -20,6 +21,9 @@ Deno.test("scoreCandidates buckets by distance and classification", () => {
   assertEquals(body.counts.active_now, 1);    // 09:00 is within 8:30-10AM Tue
   assertEquals(body.pct_active_now, 100);
   assert(Array.isArray(body.details.active_now));
+  // schedule is reconstructed from typed fields for the response shape
+  assertEquals(body.details.active_now[0].schedule.start, "8:30AM");
+  assertEquals(body.details.active_now[0].schedule.end, "10AM");
 });
 
 Deno.test("scoreCandidates on empty candidate set yields zeros", () => {
