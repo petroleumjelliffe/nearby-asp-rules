@@ -1,5 +1,5 @@
 """
-NYC Parking Sign lookup for zip 11220 (Sunset Park, Brooklyn).
+NYC Parking Sign lookup for Brooklyn.
 
 Pulls from NYC Open Data's "Parking Regulation Locations and Signs" dataset
 (dataset id nfid-uabd), reprojects the sign coordinates from NY State Plane
@@ -11,7 +11,7 @@ Setup:
     pip install requests pyproj
 
 Usage:
-    python nyc_parking_signs.py fetch          # pulls + caches 11220 signs
+    python nyc_parking_signs.py fetch          # pulls + caches Brooklyn signs
     python nyc_parking_signs.py near LAT LON   # nearest signs to a point
     python nyc_parking_signs.py ingest --sqlite signs.sqlite   # local DB (test)
     python nyc_parking_signs.py ingest --token TOK             # -> Val Town
@@ -37,12 +37,14 @@ def compute_geohash6(lat, lon):
     return pygeohash.encode(lat, lon, precision=GEOHASH_PRECISION)
 
 
-CACHE_PATH = Path(__file__).parent / "signs_11220.json"
+CACHE_PATH = Path(__file__).parent / "signs_brooklyn.json"
 
-# Sunset Park / 11220 bounding box, generous padding since we filter more
-# tightly after reprojecting to lat/lon.
-BBOX_LAT = (40.625, 40.665)
-BBOX_LON = (-74.025, -73.985)
+# Brooklyn-wide bounding box, generously padded around the borough's extent
+# (Greenpoint in the north down to Coney Island, Bay Ridge west to East New
+# York). Acts as a sanity guard: any sign whose reprojected coords land well
+# outside Brooklyn is bad source data and gets dropped.
+BBOX_LAT = (40.560, 40.745)
+BBOX_LON = (-74.060, -73.820)
 
 SOCRATA_URL = "https://data.cityofnewyork.us/resource/nfid-uabd.json"
 
@@ -109,7 +111,7 @@ def fetch_brooklyn_sanitation_signs():
 
 
 def reproject_and_filter(signs):
-    """Add lat/lon to each sign, keep only ones inside the 11220 bbox."""
+    """Add lat/lon to each sign, keep only ones inside the Brooklyn bbox."""
     transformer = _get_transformer()
     out = []
     for s in signs:
@@ -272,7 +274,7 @@ def ingest_command(argv):
     raw = fetch_brooklyn_sanitation_signs()
     print(f"  {len(raw)} raw sanitation signs in Brooklyn")
     filtered = reproject_and_filter(raw)
-    print(f"  {len(filtered)} signs inside the 11220 bounding box")
+    print(f"  {len(filtered)} signs inside the Brooklyn bounding box")
     rows = build_ingest_rows(filtered)
     ingested_at = datetime.now(timezone.utc).isoformat()
     if args.sqlite:
@@ -301,7 +303,7 @@ def fetch_and_cache():
     raw = fetch_brooklyn_sanitation_signs()
     print(f"  {len(raw)} raw sanitation signs in Brooklyn")
     filtered = reproject_and_filter(raw)
-    print(f"  {len(filtered)} signs fall inside the 11220 bounding box")
+    print(f"  {len(filtered)} signs fall inside the Brooklyn bounding box")
     CACHE_PATH.write_text(json.dumps(filtered, indent=2))
     print(f"Cached to {CACHE_PATH}")
 

@@ -191,6 +191,26 @@ def test_write_rows_to_sqlite_returns_count():
     assert summary == {"rows_sent": 2}
 
 
+from nyc_parking_signs import reproject_and_filter
+
+
+class _FakeTransformer:
+    """always_xy transformer stub: treats the input coords as lon/lat already
+    so tests can drive reproject_and_filter's bbox guard without pyproj."""
+    def transform(self, x, y):
+        return (x, y)  # (lon, lat)
+
+
+def test_reproject_and_filter_covers_brooklyn_and_rejects_outside(monkeypatch):
+    monkeypatch.setattr("nyc_parking_signs._get_transformer", lambda: _FakeTransformer())
+    # Greenpoint-ish: in Brooklyn, but north of the old 11220 box (max 40.665).
+    in_brooklyn = {"sign_x_coord": -73.95, "sign_y_coord": 40.70}
+    # North of Brooklyn entirely (Manhattan) -> must be dropped by the guard.
+    outside = {"sign_x_coord": -73.95, "sign_y_coord": 40.80}
+    out = reproject_and_filter([in_brooklyn, outside])
+    assert [round(s["lat"], 2) for s in out] == [40.70]
+
+
 _FIXTURE = Path(__file__).parent / "fixtures" / "geohash_fixture.json"
 _POINTS = [
     (40.645, -74.010), (40.6455, -74.0102), (40.630, -74.000),

@@ -1,0 +1,137 @@
+{
+  "version": "5",
+  "specifiers": {
+    "jsr:@db/sqlite@0.12": "0.12.0",
+    "jsr:@denosaurs/plug@1": "1.1.0",
+    "jsr:@std/assert@0.217": "0.217.0",
+    "jsr:@std/encoding@1": "1.0.11",
+    "jsr:@std/fmt@1": "1.0.10",
+    "jsr:@std/fs@1": "1.0.24",
+    "jsr:@std/internal@^1.0.14": "1.0.14",
+    "jsr:@std/path@0.217": "0.217.0",
+    "jsr:@std/path@1": "1.1.6",
+    "jsr:@std/path@^1.1.5": "1.1.6"
+  },
+  "jsr": {
+    "@db/sqlite@0.12.0": {
+      "integrity": "dd1ef7f621ad50fc1e073a1c3609c4470bd51edc0994139c5bf9851de7a6d85f",
+      "dependencies": [
+        "jsr:@denosaurs/plug",
+        "jsr:@std/path@0.217"
+      ]
+    },
+    "@denosaurs/plug@1.1.0": {
+      "integrity": "eb2f0b7546c7bca2000d8b0282c54d50d91cf6d75cb26a80df25a6de8c4bc044",
+      "dependencies": [
+        "jsr:@std/encoding",
+        "jsr:@std/fmt",
+        "jsr:@std/fs",
+        "jsr:@std/path@1"
+      ]
+    },
+    "@std/assert@0.217.0": {
+      "integrity": "c98e279362ca6982d5285c3b89517b757c1e3477ee9f14eb2fdf80a45aaa9642"
+    },
+    "@std/encoding@1.0.11": {
+      "integrity": "e7cef2f0b3153bccc17431e7c864a1de03a4b6d9647389c43e08aaa775d37385"
+    },
+    "@std/fmt@1.0.10": {
+      "integrity": "90dfba288802ac6de82fb31d0917eb9e4450b9925b954d5e51fc29ac07419db5"
+    },
+    "@std/fs@1.0.24": {
+      "integrity": "f3061b45b81673a2bece689da041df32d174be064c89eb6397fb5718d3fb7877",
+      "dependencies": [
+        "jsr:@std/internal",
+        "jsr:@std/path@^1.1.5"
+      ]
+    },
+    "@std/internal@1.0.14": {
+      "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+    },
+    "@std/path@0.217.0": {
+      "integrity": "1217cc25534bca9a2f672d7fe7c6f356e4027df400c0e85c0ef3e4343bc67d11",
+      "dependencies": [
+        "jsr:@std/assert"
+      ]
+    },
+    "@std/path@1.1.6": {
+      "integrity": "c68485c2a4dfbb5ae3cc74fae4e8c4e5d874cf8a8ed12927917235c758b46cbe",
+      "dependencies": [
+        "jsr:@std/internal"
+      ]
+    }
+  },
+  "redirects": {
+    "https://esm.sh/@libsql/core@^0.17.2/api?target=denonext": "https://esm.sh/@libsql/core@0.17.4/api?target=denonext",
+    "https://esm.sh/@libsql/core@^0.17.2/config?target=denonext": "https://esm.sh/@libsql/core@0.17.4/config?target=denonext",
+    "https://esm.sh/@libsql/core@^0.17.2/uri?target=denonext": "https://esm.sh/@libsql/core@0.17.4/uri?target=denonext",
+    "https://esm.sh/@libsql/core@^0.17.2/util?target=denonext": "https://esm.sh/@libsql/core@0.17.4/util?target=denonext",
+    "https://esm.sh/@libsql/hrana-client@^0.9.0?target=denonext": "https://esm.sh/@libsql/hrana-client@0.9.0?target=denonext",
+    "https://esm.sh/@libsql/isomorphic-ws@^0.1.5?target=denonext": "https://esm.sh/@libsql/isomorphic-ws@0.1.5?target=denonext",
+    "https://esm.sh/@types/ngeohash@~0.6.8/index.d.ts": "https://esm.sh/@types/ngeohash@0.6.8/index.d.ts",
+    "https://esm.sh/@types/ws@~8.18.1/index.d.mts": "https://esm.sh/@types/ws@8.18.1/index.d.mts",
+    "https://esm.sh/js-base64@^3.7.5?target=denonext": "https://esm.sh/js-base64@3.9.2?target=denonext",
+    "https://esm.sh/promise-limit@^2.7.0?target=denonext": "https://esm.sh/promise-limit@2.7.0?target=denonext",
+    "https://esm.town/v/std/sqlite/global.ts": "https://esm.town/v/std/sqlite@31-main/global.ts"
+  },
+  "remote": {
+    "https://deno.land/std@0.224.0/assert/_constants.ts": "a271e8ef5a573f1df8e822a6eb9d09df064ad66a4390f21b3e31f820a38e0975",
+    "https://deno.land/std@0.224.0/assert/assert.ts": "09d30564c09de846855b7b071e62b5974b001bb72a4b797958fe0660e7849834",
+    "https://deno.land/std@0.224.0/assert/assert_almost_equals.ts": "9e416114322012c9a21fa68e187637ce2d7df25bcbdbfd957cd639e65d3cf293",
+    "https://deno.land/std@0.224.0/assert/assert_array_includes.ts": "14c5094471bc8e4a7895fc6aa5a184300d8a1879606574cb1cd715ef36a4a3c7",
+    "https://deno.land/std@0.224.0/assert/assert_equals.ts": "3bbca947d85b9d374a108687b1a8ba3785a7850436b5a8930d81f34a32cb8c74",
+    "https://deno.land/std@0.224.0/assert/assert_exists.ts": "43420cf7f956748ae6ed1230646567b3593cb7a36c5a5327269279c870c5ddfd",
+    "https://deno.land/std@0.224.0/assert/assert_false.ts": "3e9be8e33275db00d952e9acb0cd29481a44fa0a4af6d37239ff58d79e8edeff",
+    "https://deno.land/std@0.224.0/assert/assert_greater.ts": "5e57b201fd51b64ced36c828e3dfd773412c1a6120c1a5a99066c9b261974e46",
+    "https://deno.land/std@0.224.0/assert/assert_greater_or_equal.ts": "9870030f997a08361b6f63400273c2fb1856f5db86c0c3852aab2a002e425c5b",
+    "https://deno.land/std@0.224.0/assert/assert_instance_of.ts": "e22343c1fdcacfaea8f37784ad782683ec1cf599ae9b1b618954e9c22f376f2c",
+    "https://deno.land/std@0.224.0/assert/assert_is_error.ts": "f856b3bc978a7aa6a601f3fec6603491ab6255118afa6baa84b04426dd3cc491",
+    "https://deno.land/std@0.224.0/assert/assert_less.ts": "60b61e13a1982865a72726a5fa86c24fad7eb27c3c08b13883fb68882b307f68",
+    "https://deno.land/std@0.224.0/assert/assert_less_or_equal.ts": "d2c84e17faba4afe085e6c9123a63395accf4f9e00150db899c46e67420e0ec3",
+    "https://deno.land/std@0.224.0/assert/assert_match.ts": "ace1710dd3b2811c391946954234b5da910c5665aed817943d086d4d4871a8b7",
+    "https://deno.land/std@0.224.0/assert/assert_not_equals.ts": "78d45dd46133d76ce624b2c6c09392f6110f0df9b73f911d20208a68dee2ef29",
+    "https://deno.land/std@0.224.0/assert/assert_not_instance_of.ts": "3434a669b4d20cdcc5359779301a0588f941ffdc2ad68803c31eabdb4890cf7a",
+    "https://deno.land/std@0.224.0/assert/assert_not_match.ts": "df30417240aa2d35b1ea44df7e541991348a063d9ee823430e0b58079a72242a",
+    "https://deno.land/std@0.224.0/assert/assert_not_strict_equals.ts": "37f73880bd672709373d6dc2c5f148691119bed161f3020fff3548a0496f71b8",
+    "https://deno.land/std@0.224.0/assert/assert_object_match.ts": "411450fd194fdaabc0089ae68f916b545a49d7b7e6d0026e84a54c9e7eed2693",
+    "https://deno.land/std@0.224.0/assert/assert_rejects.ts": "4bee1d6d565a5b623146a14668da8f9eb1f026a4f338bbf92b37e43e0aa53c31",
+    "https://deno.land/std@0.224.0/assert/assert_strict_equals.ts": "b4f45f0fd2e54d9029171876bd0b42dd9ed0efd8f853ab92a3f50127acfa54f5",
+    "https://deno.land/std@0.224.0/assert/assert_string_includes.ts": "496b9ecad84deab72c8718735373feb6cdaa071eb91a98206f6f3cb4285e71b8",
+    "https://deno.land/std@0.224.0/assert/assert_throws.ts": "c6508b2879d465898dab2798009299867e67c570d7d34c90a2d235e4553906eb",
+    "https://deno.land/std@0.224.0/assert/assertion_error.ts": "ba8752bd27ebc51f723702fac2f54d3e94447598f54264a6653d6413738a8917",
+    "https://deno.land/std@0.224.0/assert/equal.ts": "bddf07bb5fc718e10bb72d5dc2c36c1ce5a8bdd3b647069b6319e07af181ac47",
+    "https://deno.land/std@0.224.0/assert/fail.ts": "0eba674ffb47dff083f02ced76d5130460bff1a9a68c6514ebe0cdea4abadb68",
+    "https://deno.land/std@0.224.0/assert/mod.ts": "48b8cb8a619ea0b7958ad7ee9376500fe902284bb36f0e32c598c3dc34cbd6f3",
+    "https://deno.land/std@0.224.0/assert/unimplemented.ts": "8c55a5793e9147b4f1ef68cd66496b7d5ba7a9e7ca30c6da070c1a58da723d73",
+    "https://deno.land/std@0.224.0/assert/unreachable.ts": "5ae3dbf63ef988615b93eb08d395dda771c96546565f9e521ed86f6510c29e19",
+    "https://deno.land/std@0.224.0/fmt/colors.ts": "508563c0659dd7198ba4bbf87e97f654af3c34eb56ba790260f252ad8012e1c5",
+    "https://deno.land/std@0.224.0/internal/diff.ts": "6234a4b493ebe65dc67a18a0eb97ef683626a1166a1906232ce186ae9f65f4e6",
+    "https://deno.land/std@0.224.0/internal/format.ts": "0a98ee226fd3d43450245b1844b47003419d34d210fa989900861c79820d21c2",
+    "https://deno.land/std@0.224.0/internal/mod.ts": "534125398c8e7426183e12dc255bb635d94e06d0f93c60a297723abe69d3b22e",
+    "https://esm.sh/@libsql/client@0.17.2/denonext/http.mjs": "e46a76d4f03fe92694e2043af1657423a748fb7a702fda8697bb2482e3a225fc",
+    "https://esm.sh/@libsql/client@0.17.2/denonext/lib-esm/hrana.mjs": "4250fcc892a40dce103bdcda22b5da4e42c2de4a44a79c0c6fda33162c9a5de6",
+    "https://esm.sh/@libsql/client@0.17.2/denonext/lib-esm/sql_cache.mjs": "94e56b376db219554d627a81099aa8781f239c5faf06158dc973ca1447f0a95a",
+    "https://esm.sh/@libsql/client@0.17.2/denonext/web.mjs": "f290fa82417142a3ce12deffe081e9a742072fd29e88138da22e56e4a25bcfbb",
+    "https://esm.sh/@libsql/client@0.17.2/denonext/ws.mjs": "242655f24454a8db0dea9b20364c1f3c4d43760dfc96853df04a9202bd8b1839",
+    "https://esm.sh/@libsql/client@0.17.2/web": "9ed133c3e0811f9ed9e1deec1aaf978706145015c8b2d0104e0b469ec12de99b",
+    "https://esm.sh/@libsql/core@0.17.4/api?target=denonext": "c0ec254076471c42da2fd296031201c3fe54d78bc191c3280e374928e9278384",
+    "https://esm.sh/@libsql/core@0.17.4/config?target=denonext": "f226f932c95fbaaa719843c2600e387ee3feacce16929cbc81455926e58624d8",
+    "https://esm.sh/@libsql/core@0.17.4/denonext/api.mjs": "54bbdc50773a6a660bf876144ffd932c45769da8def04809fe03d9584db60412",
+    "https://esm.sh/@libsql/core@0.17.4/denonext/config.mjs": "8c2a474aa0cf9206ad6c59ab194c8c18667e89c683e867472145863c9ea9092b",
+    "https://esm.sh/@libsql/core@0.17.4/denonext/uri.mjs": "2bf740413d11d6933ecbd5494345047203856b7fb0905a0b1651b07687a13e05",
+    "https://esm.sh/@libsql/core@0.17.4/denonext/util.mjs": "6535142e8110bd68957080374b3299415a7eee5068f4d8ff32199163ebf51062",
+    "https://esm.sh/@libsql/core@0.17.4/uri?target=denonext": "158b8527c31e45a0923e5fa266773f200d2f86e57d9ed5c1efd0f82e24548c0a",
+    "https://esm.sh/@libsql/core@0.17.4/util?target=denonext": "43cbb2c14f290c2ec6192cdd87ea3b8da497161d87ef647010aae6e8d45c401f",
+    "https://esm.sh/@libsql/hrana-client@0.9.0/denonext/hrana-client.mjs": "57113e4ea649ea40251adace84dd33eed8a0a006aab24faee00a0c67007f3e69",
+    "https://esm.sh/@libsql/hrana-client@0.9.0?target=denonext": "b13f7e3416e22f1d689e338b9d5bccb1e5db38bfb32f5f9c89e7d339b787dc7a",
+    "https://esm.sh/@libsql/isomorphic-ws@0.1.5/denonext/isomorphic-ws.mjs": "9d104b6fe80cb913bd8b09e76a6e7e83e5d7537bd7dbf1d593da5842888cd2b2",
+    "https://esm.sh/@libsql/isomorphic-ws@0.1.5?target=denonext": "0d1a1aa981e92234677ee9b98e72d31125bde45d08cb653917dd2c5144001c9a",
+    "https://esm.sh/js-base64@3.9.2/denonext/js-base64.mjs": "48c5f9cdba86c1949df8bfb20d770016b8ea08b7a09c8a8a798bdcf1d6690afd",
+    "https://esm.sh/js-base64@3.9.2?target=denonext": "21278e34ac6dd16a5241f2768bb5bf54bf25da9864df53eb47e3c484719a53cd",
+    "https://esm.sh/ngeohash@0.6.3": "1663129143a63f59dc9157f353fe7fbc1c83d5d5e4aa3e1d2dbe6ac39289c0b7",
+    "https://esm.sh/ngeohash@0.6.3/denonext/ngeohash.mjs": "73c6fea2662ebacbdb4cb8e8a8f49b5170085a2f9f07318849a55c6d8a28c4aa",
+    "https://esm.sh/promise-limit@2.7.0/denonext/promise-limit.mjs": "31155ca06e5efeac06f2c83fd35cf40bd836ebdbb56d3002004f619dfef9d886",
+    "https://esm.sh/promise-limit@2.7.0?target=denonext": "4939fc289aa872c6232bf9a5596d7d889f342abd4efda65a9c29b77c5e4f3191",
+    "https://esm.town/v/std/sqlite@31-main/global.ts": "508d449554de773c011ccee0e8004432d7b88a73d805b33c68e92a430fe878af"
+  }
+}
