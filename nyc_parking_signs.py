@@ -14,6 +14,7 @@ Usage:
     python nyc_parking_signs.py fetch          # pulls + caches Brooklyn signs
     python nyc_parking_signs.py near LAT LON   # nearest signs to a point
     python nyc_parking_signs.py ingest --sqlite signs.sqlite   # local DB (test)
+    python nyc_parking_signs.py ingest --minimize signs.sqlite # static artifact + .gz
     python nyc_parking_signs.py ingest --token TOK             # -> Val Town
 """
 
@@ -294,6 +295,66 @@ def ingest_full_replace_local(rows, sqlite_path, ingested_at):
         conn.close()
 
 
+# Static hosting artifact: only the columns the query val reads, no ingest
+# bookkeeping (id/socrata_id/order_number/parse_status), and ingested_at kept
+# once in a meta table instead of repeated on every row. Table name stays
+# `parking_signs` so parking_score.val.ts's query is unchanged.
+MIN_CREATE_TABLE_SQL = """CREATE TABLE parking_signs (
+  geohash6 TEXT,
+  lat REAL,
+  lon REAL,
+  on_street TEXT,
+  side_of_street TEXT,
+  sign_description TEXT,
+  days TEXT,
+  start_min INTEGER,
+  end_min INTEGER
+)"""
+MIN_INSERT_SQL = (
+    "INSERT INTO parking_signs "
+    "(geohash6, lat, lon, on_street, side_of_street, sign_description, "
+    "days, start_min, end_min) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
+
+def write_minimized_sqlite(rows, path, ingested_at):
+    """Write a minimized, VACUUMed static SQLite artifact to `path` (for hosting
+    on GitHub Pages), and a gzip of it at `path + '.gz'`. Returns byte sizes."""
+    import sqlite3
+    import gzip
+    import shutil
+    if os.path.exists(path):
+        os.remove(path)
+    conn = sqlite3.connect(path)
+    try:
+        with conn:  # single transaction for the writes
+            conn.execute(MIN_CREATE_TABLE_SQL)
+            conn.execute("CREATE INDEX idx_geohash ON parking_signs(geohash6)")
+            conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            conn.executemany(MIN_INSERT_SQL, [
+                (r["geohash6"], r["lat"], r["lon"], r["on_street"],
+                 r["side_of_street"], r["sign_description"],
+                 r["days"], r["start_min"], r["end_min"])
+                for r in rows
+            ])
+            conn.executemany(
+                "INSERT INTO meta (key, value) VALUES (?, ?)",
+                [("ingested_at", ingested_at), ("row_count", str(len(rows)))],
+            )
+        conn.isolation_level = None  # VACUUM can't run inside a transaction
+        conn.execute("VACUUM")
+    finally:
+        conn.close()
+    gz_path = path + ".gz"
+    with open(path, "rb") as f, gzip.open(gz_path, "wb", compresslevel=9) as g:
+        shutil.copyfileobj(f, g)
+    return {
+        "rows": len(rows),
+        "sqlite_bytes": os.path.getsize(path),
+        "gz_bytes": os.path.getsize(gz_path),
+    }
+
+
 def ingest_command(argv):
     from datetime import timezone
     parser = argparse.ArgumentParser(prog="nyc_parking_signs.py ingest")
@@ -304,10 +365,15 @@ def ingest_command(argv):
         help="Write to this local SQLite file instead of Val Town "
              "(for local queryability testing before touching production).",
     )
+    parser.add_argument(
+        "--minimize", metavar="PATH",
+        help="Write a minimized, gzipped static SQLite artifact to PATH "
+             "(and PATH.gz) for hosting on GitHub Pages. No upload.",
+    )
     args = parser.parse_args(argv)
-    if not args.sqlite and not args.token:
+    if not args.sqlite and not args.minimize and not args.token:
         print("Missing token: pass --token or set VALTOWN_API_TOKEN "
-              "(or use --sqlite PATH for a local run)")
+              "(or --sqlite PATH / --minimize PATH for local output)")
         sys.exit(1)
     print("Fetching Brooklyn sanitation signs from NYC Open Data...")
     raw = fetch_brooklyn_sanitation_signs()
@@ -319,7 +385,11 @@ def ingest_command(argv):
     status_counts = Counter(r["parse_status"] for r in rows)
     print(f"  parse status: {dict(status_counts)}")
     ingested_at = datetime.now(timezone.utc).isoformat()
-    if args.sqlite:
+    if args.minimize:
+        summary = write_minimized_sqlite(rows, args.minimize, ingested_at)
+        print(f"  wrote {args.minimize}: {summary['sqlite_bytes']/1e6:.1f} MB "
+              f"-> {summary['gz_bytes']/1e6:.1f} MB gzipped ({args.minimize}.gz)")
+    elif args.sqlite:
         print(f"  full-replacing {len(rows)} rows in local SQLite {args.sqlite}")
         summary = ingest_full_replace_local(rows, args.sqlite, ingested_at)
     else:

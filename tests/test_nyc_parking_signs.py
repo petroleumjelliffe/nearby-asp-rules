@@ -269,6 +269,49 @@ def test_write_rows_to_sqlite_returns_count():
     assert summary == {"rows_sent": 2}
 
 
+from nyc_parking_signs import write_minimized_sqlite
+
+# Columns the query val actually reads (parking_score.val.ts SELECT). The
+# minimized artifact must carry exactly these, in this order, plus the index.
+_MIN_COLS = ["geohash6", "lat", "lon", "on_street", "side_of_street",
+             "sign_description", "days", "start_min", "end_min"]
+
+
+def test_write_minimized_sqlite_strips_to_essential_columns(tmp_path):
+    out = tmp_path / "signs.sqlite"
+    write_minimized_sqlite([_local_row("a", 40.6455, -74.0102)], str(out),
+                           "2026-07-29T00:00:00Z")
+    conn = sqlite3.connect(str(out))
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(parking_signs)")]
+    assert cols == _MIN_COLS  # no id/socrata_id/order_number/parse_status/ingested_at
+
+
+def test_write_minimized_sqlite_is_queryable_by_geohash_and_indexed(tmp_path):
+    out = tmp_path / "signs.sqlite"
+    write_minimized_sqlite([_local_row("a", 40.6455, -74.0102)], str(out), "t")
+    conn = sqlite3.connect(str(out))
+    gh = compute_geohash6(40.6455, -74.0102)
+    got = conn.execute(
+        "SELECT on_street FROM parking_signs WHERE geohash6 = ?", (gh,)).fetchall()
+    assert got == [("A ST",)]
+    indexes = [r[1] for r in conn.execute("PRAGMA index_list(parking_signs)")]
+    assert "idx_geohash" in indexes
+
+
+def test_write_minimized_sqlite_writes_meta_and_gzip(tmp_path):
+    out = tmp_path / "signs.sqlite"
+    summary = write_minimized_sqlite(
+        [_local_row("a", 40.64, -74.01), _local_row("b", 40.65, -74.02)],
+        str(out), "2026-07-29T00:00:00Z")
+    assert (tmp_path / "signs.sqlite.gz").exists()
+    conn = sqlite3.connect(str(out))
+    meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+    assert meta["ingested_at"] == "2026-07-29T00:00:00Z"
+    assert meta["row_count"] == "2"
+    assert summary["rows"] == 2
+    assert summary["gz_bytes"] > 0 and summary["sqlite_bytes"] > 0
+
+
 from nyc_parking_signs import reproject_and_filter
 
 
