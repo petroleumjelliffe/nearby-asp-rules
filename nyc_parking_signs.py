@@ -69,8 +69,14 @@ DAY_NAMES = {
 DAY_PATTERN = re.compile(
     r"\b(" + "|".join(sorted(DAY_NAMES, key=len, reverse=True)) + r")\b"
 )
+# Start may omit AM/PM (borrowed from the end); end must carry it. Both sides
+# also accept the words MIDNIGHT (00:00) and NOON (12:00), which appear in
+# night/midday sanitation signs like "MIDNIGHT-3AM" and "10:30AM-NOON". The
+# \b guards keep NOON from matching inside AFTERNOON etc.
 TIME_PATTERN = re.compile(
-    r"(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?)\s*-\s*(\d{1,2}(?::\d{2})?\s*(?:AM|PM))",
+    r"(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?|\bMIDNIGHT\b|\bNOON\b)"
+    r"\s*-\s*"
+    r"(\d{1,2}(?::\d{2})?\s*(?:AM|PM)|\bMIDNIGHT\b|\bNOON\b)",
     re.IGNORECASE,
 )
 
@@ -387,6 +393,11 @@ def parse_time_str(s, fallback_meridiem=None):
     if there's no way to resolve AM/PM."""
     if not s:
         return None
+    word = s.strip().upper()
+    if word == "MIDNIGHT":
+        return dtime(0, 0)
+    if word == "NOON":
+        return dtime(12, 0)
     m = re.match(r"(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?", s.strip(), re.IGNORECASE)
     if not m:
         return None

@@ -76,6 +76,37 @@ def test_build_ingest_rows_marks_no_time():
     assert r["parse_status"] == "no_time"
 
 
+def _sign_with(desc):
+    s = _raw_sign()
+    s["sign_description"] = desc
+    return s
+
+
+def test_build_ingest_rows_parses_midnight_as_start():
+    r = build_ingest_rows([_sign_with(
+        "NO PARKING (SANITATION BROOM SYMBOL) TUESDAY FRIDAY MIDNIGHT-3AM")])[0]
+    assert r["days"] == "TUESDAY,FRIDAY"
+    assert r["start_min"] == 0          # midnight = 0 minutes since midnight
+    assert r["end_min"] == 3 * 60
+    assert r["parse_status"] == "ok"
+
+
+def test_build_ingest_rows_parses_noon_as_start():
+    r = build_ingest_rows([_sign_with(
+        "NO PARKING (SANITATION BROOM SYMBOL) MONDAY THURSDAY NOON-1:30PM")])[0]
+    assert r["start_min"] == 12 * 60    # noon = 720
+    assert r["end_min"] == 13 * 60 + 30
+    assert r["parse_status"] == "ok"
+
+
+def test_build_ingest_rows_parses_noon_as_end():
+    r = build_ingest_rows([_sign_with(
+        "NO PARKING (SANITATION BROOM SYMBOL) TUESDAY 10:30AM-NOON")])[0]
+    assert r["start_min"] == 10 * 60 + 30
+    assert r["end_min"] == 12 * 60      # noon = 720
+    assert r["parse_status"] == "ok"
+
+
 def test_build_ingest_rows_skips_rows_without_socrata_id():
     bad = _raw_sign()
     del bad[":id"]
