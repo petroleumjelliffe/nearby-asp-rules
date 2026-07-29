@@ -143,6 +143,54 @@ def test_ingest_full_replace_empty_still_resets(monkeypatch):
     assert len(calls) == 1
 
 
+import sqlite3
+from nyc_parking_signs import write_rows_to_sqlite
+
+
+def _local_row(socrata_id, lat, lon, on_street="A ST"):
+    return {
+        "socrata_id": socrata_id, "order_number": "S-1",
+        "on_street": on_street, "side_of_street": "N",
+        "sign_description": "NO PARKING (SANITATION) TUESDAY 8:30AM-10AM",
+        "lat": lat, "lon": lon, "geohash6": compute_geohash6(lat, lon),
+    }
+
+
+def test_write_rows_to_sqlite_is_queryable_by_geohash6():
+    conn = sqlite3.connect(":memory:")
+    r = _local_row("row-1", 40.6455, -74.0102)
+    write_rows_to_sqlite(conn, [r], "2026-07-29T00:00:00Z")
+    got = conn.execute(
+        "SELECT socrata_id, lat, lon FROM parking_signs WHERE geohash6 = ?",
+        (r["geohash6"],),
+    ).fetchall()
+    assert got == [("row-1", 40.6455, -74.0102)]
+
+
+def test_write_rows_to_sqlite_full_replace_wipes_prior_rows():
+    conn = sqlite3.connect(":memory:")
+    write_rows_to_sqlite(conn, [_local_row("old-1", 40.6455, -74.0102)], "t1")
+    write_rows_to_sqlite(conn, [_local_row("new-1", 40.6300, -74.0000)], "t2")
+    ids = [r[0] for r in conn.execute(
+        "SELECT socrata_id FROM parking_signs").fetchall()]
+    assert ids == ["new-1"]
+
+
+def test_write_rows_to_sqlite_persists_geohash_index():
+    conn = sqlite3.connect(":memory:")
+    write_rows_to_sqlite(conn, [_local_row("a", 40.64, -74.01)], "t")
+    indexes = [r[1] for r in conn.execute(
+        "PRAGMA index_list(parking_signs)").fetchall()]
+    assert "idx_geohash" in indexes
+
+
+def test_write_rows_to_sqlite_returns_count():
+    conn = sqlite3.connect(":memory:")
+    summary = write_rows_to_sqlite(
+        conn, [_local_row("a", 40.64, -74.01), _local_row("b", 40.65, -74.02)], "t")
+    assert summary == {"rows_sent": 2}
+
+
 _FIXTURE = Path(__file__).parent / "fixtures" / "geohash_fixture.json"
 _POINTS = [
     (40.645, -74.010), (40.6455, -74.0102), (40.630, -74.000),

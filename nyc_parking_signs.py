@@ -13,6 +13,8 @@ Setup:
 Usage:
     python nyc_parking_signs.py fetch          # pulls + caches 11220 signs
     python nyc_parking_signs.py near LAT LON   # nearest signs to a point
+    python nyc_parking_signs.py ingest --sqlite signs.sqlite   # local DB (test)
+    python nyc_parking_signs.py ingest --token TOK             # -> Val Town
 """
 
 import argparse
@@ -225,14 +227,46 @@ def ingest_full_replace(rows, token, ingested_at, chunk_size=100):
     return {"batches": batches, "rows_sent": len(rows)}
 
 
+def write_rows_to_sqlite(conn, rows, ingested_at):
+    """Full-replace parking_signs in a local sqlite3 connection with `rows`.
+    Mirrors ingest_full_replace's schema + delete + insert (same SQL constants),
+    but against a local DB instead of the Val Town REST API. Used by the local
+    queryability harness (val_lib/local_query.ts); never touches production."""
+    with conn:  # single transaction: commits on success, rolls back on error
+        conn.execute(CREATE_TABLE_SQL)
+        conn.execute(CREATE_INDEX_SQL)
+        conn.execute("DELETE FROM parking_signs")
+        conn.executemany(
+            INSERT_SQL,
+            [_insert_statement(r, ingested_at)["args"] for r in rows],
+        )
+    return {"rows_sent": len(rows)}
+
+
+def ingest_full_replace_local(rows, sqlite_path, ingested_at):
+    """Open `sqlite_path` and full-replace parking_signs with `rows`."""
+    import sqlite3
+    conn = sqlite3.connect(sqlite_path)
+    try:
+        return write_rows_to_sqlite(conn, rows, ingested_at)
+    finally:
+        conn.close()
+
+
 def ingest_command(argv):
     from datetime import timezone
     parser = argparse.ArgumentParser(prog="nyc_parking_signs.py ingest")
     parser.add_argument("--token", default=os.environ.get("VALTOWN_API_TOKEN"))
     parser.add_argument("--chunk-size", type=int, default=100)
+    parser.add_argument(
+        "--sqlite",
+        help="Write to this local SQLite file instead of Val Town "
+             "(for local queryability testing before touching production).",
+    )
     args = parser.parse_args(argv)
-    if not args.token:
-        print("Missing token: pass --token or set VALTOWN_API_TOKEN")
+    if not args.sqlite and not args.token:
+        print("Missing token: pass --token or set VALTOWN_API_TOKEN "
+              "(or use --sqlite PATH for a local run)")
         sys.exit(1)
     print("Fetching Brooklyn sanitation signs from NYC Open Data...")
     raw = fetch_brooklyn_sanitation_signs()
@@ -241,8 +275,12 @@ def ingest_command(argv):
     print(f"  {len(filtered)} signs inside the 11220 bounding box")
     rows = build_ingest_rows(filtered)
     ingested_at = datetime.now(timezone.utc).isoformat()
-    print(f"  full-replacing {len(rows)} rows in Val Town SQLite")
-    summary = ingest_full_replace(rows, args.token, ingested_at, chunk_size=args.chunk_size)
+    if args.sqlite:
+        print(f"  full-replacing {len(rows)} rows in local SQLite {args.sqlite}")
+        summary = ingest_full_replace_local(rows, args.sqlite, ingested_at)
+    else:
+        print(f"  full-replacing {len(rows)} rows in Val Town SQLite")
+        summary = ingest_full_replace(rows, args.token, ingested_at, chunk_size=args.chunk_size)
     print(f"Done: {summary}")
 
 
