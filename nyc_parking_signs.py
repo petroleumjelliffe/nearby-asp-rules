@@ -72,10 +72,11 @@ DAY_PATTERN = re.compile(
 # Start may omit AM/PM (borrowed from the end); end must carry it. Both sides
 # also accept the words MIDNIGHT (00:00) and NOON (12:00), which appear in
 # night/midday sanitation signs like "MIDNIGHT-3AM" and "10:30AM-NOON". The
-# \b guards keep NOON from matching inside AFTERNOON etc.
+# separator is a dash or the word TO ("MIDNIGHT TO 3AM"). The \b guards keep
+# NOON/TO from matching inside words like AFTERNOON.
 TIME_PATTERN = re.compile(
     r"(\d{1,2}(?::\d{2})?\s*(?:AM|PM)?|\bMIDNIGHT\b|\bNOON\b)"
-    r"\s*-\s*"
+    r"\s*(?:-|\bTO\b)\s*"
     r"(\d{1,2}(?::\d{2})?\s*(?:AM|PM)|\bMIDNIGHT\b|\bNOON\b)",
     re.IGNORECASE,
 )

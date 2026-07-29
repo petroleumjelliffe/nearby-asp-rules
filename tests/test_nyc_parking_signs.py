@@ -107,6 +107,23 @@ def test_build_ingest_rows_parses_noon_as_end():
     assert r["parse_status"] == "ok"
 
 
+def test_build_ingest_rows_parses_to_separator_word():
+    r = build_ingest_rows([_sign_with(
+        "NIGHT REGULATION NO PARKING (SANITATION) MIDNIGHT TO 3AM MON & THURS")])[0]
+    assert r["days"] == "MONDAY,THURSDAY"
+    assert r["start_min"] == 0
+    assert r["end_min"] == 3 * 60
+    assert r["parse_status"] == "ok"
+
+
+def test_build_ingest_rows_parses_to_separator_digits():
+    r = build_ingest_rows([_sign_with(
+        "NO PARKING (SANITATION BROOM SYMBOL) TUES & FRI 11:30AM TO 1PM")])[0]
+    assert r["start_min"] == 11 * 60 + 30
+    assert r["end_min"] == 13 * 60
+    assert r["parse_status"] == "ok"
+
+
 def test_build_ingest_rows_skips_rows_without_socrata_id():
     bad = _raw_sign()
     del bad[":id"]
