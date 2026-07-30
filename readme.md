@@ -1,5 +1,14 @@
 # Spec: Precomputed, indexed storage for NYC parking sign lookup
 
+> **This is the original design spec, kept for context on why the system is
+> shaped the way it is. It is not a description of the current system.**
+> The ingest/parsing half was built roughly as specced (at precision 6, over a
+> Brooklyn-wide bbox rather than 11220). The delivery half was not: Components
+> 2 and 3 below describe an authenticated Val Town ingest endpoint writing to
+> Val Town SQLite, and neither exists. The ingest instead emits a static
+> SQLite artifact published to GitHub Pages, which the query val reads via
+> sql.js. See `CLAUDE.md` for the architecture as built.
+
 ## Context
 
 We have a working prototype (`parking_score.val.ts`, deployed at
@@ -31,6 +40,8 @@ have the live endpoint query SQLite instead of Socrata on every request.
 - No change to the public query API's request/response shape (`?lat=&lon=&radius=`
   in, same JSON shape out), aside from removing fields that no longer apply
 - No expansion beyond Brooklyn / the current bounding box in this pass
+  (as built, the bbox *did* widen from the 11220 box to Brooklyn-wide —
+  ~90k signs; still one borough, so multi-borough remains untouched)
 - No auth on the read endpoint (stays public, as today)
 - Not solving multi-borough support, that's a future consideration once this works
 
@@ -79,10 +90,11 @@ request; the query val just reads these typed columns and compares.
 
 Index: `CREATE INDEX idx_geohash ON parking_signs(geohash6)`
 
-Note: precision 5 is a starting point given the current ~750ft query radius
-and Sunset Park's size, a single geohash5 cell plus its 8 neighbors should
-comfortably cover any reasonable query radius. Adjust precision if testing
-shows otherwise (see Acceptance Criteria).
+Note: precision 6 (~1.22km x 0.61km cell). The spec originally guessed
+precision 5; 6 was settled on during implementation, since the center cell plus
+its 8 neighbors still guarantees coverage out to ~2000ft — comfortably past the
+intended query radius — while keeping each cell's candidate set an order of
+magnitude smaller.
 
 ## Component 1: Local ingest script
 
@@ -92,7 +104,7 @@ Brooklyn sanitation signs, filters to the 11220 bbox, and reprojects via
 
 Add:
 - A geohash computation per sign (use the `pygeohash` or `python-geohash`
-  library, precision 5)
+  library, precision 6)
 - A push step: POST the finished rows as JSON to the new Val Town ingest
   endpoint (see Component 2), in batches if needed to stay under Val Town's
   request size limits
@@ -126,7 +138,7 @@ Same public URL and response shape as today (`checked_at_utc`,
 
 1. Check `ASP_SUSPENDED_2026` first, same as today, short-circuit if suspended
    (this logic is already correct, port as-is)
-2. Compute the geohash5 cell for the query lat/lon, plus its 8 neighbors
+2. Compute the geohash6 cell for the query lat/lon, plus its 8 neighbors
 3. `SELECT * FROM parking_signs WHERE geohash6 IN (...)` instead of scanning
    an in-memory array
 4. Run haversine distance on that (much smaller) candidate set to apply the
@@ -161,11 +173,44 @@ entirely, none of this belongs in the hot path anymore.
 - [ ] CORS header still present, confirm the existing browser artifact
       still successfully calls the endpoint end to end
 
-## Open questions
+## Open questions (resolved)
 
-- Geohash precision 5 is a starting guess, engineering should confirm cell
+- ~~Geohash precision 5 is a starting guess, engineering should confirm cell
   size comfortably covers a 750ft-1000ft radius query without needing more
-  than the 8 immediate neighbors, adjust precision if not
-- Should the ingest endpoint's shared-secret token live in a Val Town
-  environment variable or be passed some other way, environment variable is
-  the obvious default but flagging in case there's a reason not to
+  than the 8 immediate neighbors, adjust precision if not~~ — settled at
+  precision 6; center cell + 8 neighbors covers ~2000ft. Parity between
+  `pygeohash` (ingest) and `ngeohash` (query) is enforced by a fixture test.
+- ~~Should the ingest endpoint's shared-secret token live in a Val Town
+  environment variable or be passed some other way~~ — moot. The ingest
+  endpoint was never built; the dataset is published as a static file to
+  GitHub Pages instead, so there's no write path to authenticate.
+
+
+
+# TODO
+* heatmap for current time, showing problematic neighborhoods
+* show prevalence of metered parking vs. non-metered — **needs a re-ingest, not
+  just a query.** `fetch_brooklyn_sanitation_signs` filters the source dataset
+  to `sign_description like '%SANITATION%'`, so meter regulations (separate sign
+  records on the same block face) never land in the DB: zero rows in the current
+  90k-row artifact match `%METER%`, and no column encodes meter status. Would
+  mean widening the fetch to pull meter descriptions as a second class of row,
+  then joining them to sanitation signs on `on_street` + `side_of_street` (or by
+  proximity) to label a block face metered. Schema change + republish.
+
+## Cleanup / loose ends
+
+Left over from the GitHub-Pages + sql.js migration (see CLAUDE.md for current
+architecture — the val no longer uses Val Town SQLite):
+
+* **Drop the dead Val Town SQLite `parking_signs` table.** The val reads the
+  GitHub-hosted `docs/signs.sqlite.gz` now; the old org-scoped Val Town table
+  is orphaned. Harmless but worth dropping to avoid confusion.
+* **Move `docs/superpowers/` out of the Pages-served path.** `docs/` is the
+  Pages root, so the dated design specs/plans under `docs/superpowers/` are
+  publicly reachable. Relocate to a non-published path (e.g. repo-root
+  `specs/`) if they shouldn't be public.
+* **Val sync is manual.** `parking_score.val.ts` here and the deployed val's
+  `main.ts` are kept in sync by hand. Data refreshes don't touch the val, but
+  any logic change means editing both. Consider a deploy step or single source
+  of truth.

@@ -6,3 +6,4 @@ signs_11220.json
 signs_brooklyn.json
 *.sqlite
 .DS_Store
+out/

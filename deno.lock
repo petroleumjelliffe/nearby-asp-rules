@@ -69,6 +69,7 @@
     "https://esm.sh/@libsql/hrana-client@^0.9.0?target=denonext": "https://esm.sh/@libsql/hrana-client@0.9.0?target=denonext",
     "https://esm.sh/@libsql/isomorphic-ws@^0.1.5?target=denonext": "https://esm.sh/@libsql/isomorphic-ws@0.1.5?target=denonext",
     "https://esm.sh/@types/ngeohash@~0.6.8/index.d.ts": "https://esm.sh/@types/ngeohash@0.6.8/index.d.ts",
+    "https://esm.sh/@types/sql.js@~1.4.9/index.d.ts": "https://esm.sh/@types/sql.js@1.4.11/index.d.ts",
     "https://esm.sh/@types/ws@~8.18.1/index.d.mts": "https://esm.sh/@types/ws@8.18.1/index.d.mts",
     "https://esm.sh/js-base64@^3.7.5?target=denonext": "https://esm.sh/js-base64@3.9.2?target=denonext",
     "https://esm.sh/promise-limit@^2.7.0?target=denonext": "https://esm.sh/promise-limit@2.7.0?target=denonext",
@@ -132,6 +133,8 @@
     "https://esm.sh/ngeohash@0.6.3/denonext/ngeohash.mjs": "73c6fea2662ebacbdb4cb8e8a8f49b5170085a2f9f07318849a55c6d8a28c4aa",
     "https://esm.sh/promise-limit@2.7.0/denonext/promise-limit.mjs": "31155ca06e5efeac06f2c83fd35cf40bd836ebdbb56d3002004f619dfef9d886",
     "https://esm.sh/promise-limit@2.7.0?target=denonext": "4939fc289aa872c6232bf9a5596d7d889f342abd4efda65a9c29b77c5e4f3191",
+    "https://esm.sh/sql.js@1.13.0": "b8b843bf13f38cec5ba15dc028fd2049ae62db0b758e140b322417608bd2465e",
+    "https://esm.sh/sql.js@1.13.0/denonext/sql.mjs": "ccd9539741a5973bf5f3be64322f83c2f7261fb88632e511c64f99c51b05275c",
     "https://esm.town/v/std/sqlite@31-main/global.ts": "508d449554de773c011ccee0e8004432d7b88a73d805b33c68e92a430fe878af"
   }
 }
