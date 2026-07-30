@@ -1,10 +1,41 @@
-// Val Town HTTP val. Public read endpoint. Reads precomputed, geohash-indexed
-// signs from Val Town SQLite (populated by `nyc_parking_signs.py ingest` via the
-// Val Town SQLite REST API) and scores a point:
+// Val Town HTTP val. Public read endpoint. Reads a precomputed, geohash-indexed
+// SQLite file hosted on GitHub Pages (built by `nyc_parking_signs.py ingest
+// --minimize`), loads it into an in-memory sql.js database once per container,
+// and scores a point:
 //   https://nearby-asp-rules.val.run?lat=40.6435&lon=-74.0089&radius=200
 
 import ngeohash from "https://esm.sh/ngeohash@0.6.3";
-import { sqlite } from "https://esm.town/v/std/sqlite/global.ts";
+import initSqlJs from "https://esm.sh/sql.js@1.13.0";
+
+// Static dataset hosted on GitHub Pages (gzipped, ~3.4 MB). No Val Town SQLite.
+const DB_URL =
+  "https://petroleumjelliffe.github.io/nearby-asp-rules/signs.sqlite.gz";
+
+// Load the DB once and reuse it for the life of the container. The fetch +
+// gunzip + WASM init only happens on a cold start; subsequent requests hit the
+// in-memory copy. A container recycle is what picks up a re-published dataset.
+let dbPromise: Promise<any> | null = null;
+function getDb(): Promise<any> {
+  if (!dbPromise) dbPromise = loadDb();
+  return dbPromise;
+}
+const WASM_URL = "https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.wasm";
+
+async function loadDb(): Promise<any> {
+  // Fetch the wasm bytes ourselves and hand them to initSqlJs directly. The
+  // Deno build of sql.js otherwise tries to read the wasm from the filesystem
+  // (locateFile is treated as a path, not a URL), which fails.
+  const wasmBinary = await (await fetch(WASM_URL)).arrayBuffer();
+  const SQL = await initSqlJs({ wasmBinary });
+  const resp = await fetch(DB_URL);
+  if (!resp.ok) throw new Error(`fetch ${DB_URL}: ${resp.status}`);
+  // Pages serves the .gz as raw bytes (no content-encoding), so decompress it
+  // ourselves rather than relying on fetch's automatic handling.
+  const bytes = await new Response(
+    resp.body!.pipeThrough(new DecompressionStream("gzip")),
+  ).arrayBuffer();
+  return new SQL.Database(new Uint8Array(bytes));
+}
 
 // Schedules are parsed to typed fields once, at ingest (nyc_parking_signs.py),
 // not here — this val just reads the precomputed columns and compares. See the
@@ -218,23 +249,28 @@ export default async function (req: Request): Promise<Response> {
 
   const cellKeys = signCellKeys(lat, lon);
   const placeholders = cellKeys.map(() => "?").join(", ");
-  const res = await sqlite.execute({
-    sql: `SELECT lat, lon, on_street, side_of_street, sign_description,
-                 days, start_min, end_min
-          FROM parking_signs WHERE geohash6 IN (${placeholders})`,
-    args: cellKeys,
-  });
-  // Val Town sqlite returns rows as keyed objects (Record<string, unknown>).
-  const candidates: Candidate[] = (res.rows as Record<string, unknown>[]).map((r) => ({
-    lat: Number(r.lat),
-    lon: Number(r.lon),
-    on_street: (r.on_street as string) ?? null,
-    side_of_street: (r.side_of_street as string) ?? null,
-    days: r.days ? (r.days as string).split(",").filter(Boolean) : [],
-    start_min: r.start_min == null ? null : Number(r.start_min),
-    end_min: r.end_min == null ? null : Number(r.end_min),
-    raw: (r.sign_description as string) ?? "",
-  }));
+  const db = await getDb();
+  const stmt = db.prepare(
+    `SELECT lat, lon, on_street, side_of_street, sign_description,
+            days, start_min, end_min
+     FROM parking_signs WHERE geohash6 IN (${placeholders})`,
+  );
+  stmt.bind(cellKeys);
+  const candidates: Candidate[] = [];
+  while (stmt.step()) {
+    const r = stmt.getAsObject() as Record<string, unknown>;
+    candidates.push({
+      lat: Number(r.lat),
+      lon: Number(r.lon),
+      on_street: (r.on_street as string) ?? null,
+      side_of_street: (r.side_of_street as string) ?? null,
+      days: r.days ? (r.days as string).split(",").filter(Boolean) : [],
+      start_min: r.start_min == null ? null : Number(r.start_min),
+      end_min: r.end_min == null ? null : Number(r.end_min),
+      raw: (r.sign_description as string) ?? "",
+    });
+  }
+  stmt.free();
 
   const scored = scoreCandidates(candidates, lat, lon, radiusFt, ny);
   return corsJson({
